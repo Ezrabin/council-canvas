@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    background: #0B0F17;
+    color: var(--color-slate-200);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 8px; }
+  h2 { @apply text-lg font-semibold text-slate-100; }
+  button, a, input, select {
+    @apply rounded-lg px-2.5 py-2 text-sm transition-colors;
+  }
+  button, a { @apply inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap; }
+  button:enabled:hover, a:hover { background-color: #94a3b820; color: white; }
+  button:disabled, select:disabled { @apply cursor-not-allowed opacity-50; }
+  button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #38bdf8; }
+  input, select { @apply border border-slate-800 bg-slate-900 text-slate-200; }
+  select { cursor: pointer; }
+  svg { @apply size-4 shrink-0; }
+  dialog label { @apply flex flex-col gap-1 text-sm text-slate-400; }
+}
+@layer components {
+  .panel { @apply rounded-xl border border-slate-800 bg-[#111827]; }
+  .primary { @apply bg-sky-400 font-semibold text-slate-950; }
+  .primary:enabled:hover { @apply bg-sky-300 text-slate-950; }
+  .stop, .stop:enabled:hover { @apply bg-rose-600 text-white; }
+  .dot { @apply inline-block size-2 shrink-0 rounded-full bg-current; }
+  .claude { color: #ffb454; }
+  .codex { color: #34d399; }
+  .agy { color: #60b4ff; }
+  .badge, .pill {
+    @apply rounded-full px-2.5 py-1 text-xs font-medium;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  .notice { @apply flex items-center gap-2 rounded-lg bg-sky-400/10 px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap; }
+  .danger { @apply max-h-48 overflow-auto border border-rose-400/20 bg-rose-400/10 text-rose-300; }
+  .pane { @apply flex h-full min-h-0 flex-col; container-type: inline-size; }
+  .toolbar { @apply flex min-h-16 flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2; }
+  .switch { @apply flex rounded-xl border border-slate-800 bg-slate-950/50 p-1 text-slate-400; }
+  .switch button { @apply px-2 py-1.5; }
+  .reserved small { @apply text-slate-500; }
+  button[aria-pressed=true] { @apply bg-sky-400/15 text-sky-300; }
+  .version { @apply shrink-0 border border-slate-800 bg-slate-900 px-4 text-slate-400; }
+  .version[aria-pressed=true] { @apply border-sky-400/40; }
+  .empty { @apply flex flex-col items-center gap-3 pt-[16vh] text-center text-sm text-slate-400; }
+  .empty > svg { @apply mb-1 size-9 text-sky-400; }
+  .user-message { @apply ml-auto w-fit max-w-[90%] rounded-xl rounded-tr-sm border border-sky-400/20 bg-sky-400/10 px-4 py-3 whitespace-pre-wrap; }
+  .divider {
+    @apply flex w-2 shrink-0 touch-none cursor-col-resize items-center justify-center bg-slate-800/60 text-slate-500;
+  }
+  .divider:hover, .divider:focus-visible { @apply bg-sky-500/40 text-sky-300; }
+  @container (max-width: 565px) {
+    .reserved small { display: none; }
+    .switch button { @apply px-1.5 text-xs; }
+  }
+  @media (max-width: 760px) {
+    main { flex-direction: column; overflow: auto; }
+    .left { width: 100% !important; min-height: 68dvh; }
+    .divider { display: none; }
+    main > div:last-child { min-height: 80dvh; border-top: 1px solid #334155; }
+    .empty { padding-top: 4vh; }
+  }
+}
