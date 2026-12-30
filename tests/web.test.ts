@@ -100,6 +100,8 @@ it('renders both panes with the initial version, editor, phase and per-seat erro
 
 it('identifies the session selector and all new-session fields', () => {
   const html = renderToStaticMarkup(createElement(App))
+  expect(html).toContain('aria-label="切换工作区"')
+  expect(html).toContain('选择文件夹')
   expect(html).toContain('id="session-select" name="sessionId"')
   for (const name of ['title', 'path', 'mode', 'scribe']) {
     expect(html).toContain(`id="new-session-${name}"`)
@@ -123,6 +125,7 @@ it('shows the current workspace, mode and detected seats beside the named prompt
   expect(html).toContain('Codex 探测中')
   expect(html).toContain('id="scribe-select" name="scribe"')
   expect(html).toContain('id="discussion-input" name="prompt"')
+  expect(html).toContain('+ 文件')
   expect(html).toContain('发送')
 })
 

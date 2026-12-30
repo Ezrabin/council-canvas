@@ -59,8 +59,10 @@ export class CouncilOrchestrator {
       storage.saveSession(session)
       broadcast({ type: 'run.status', sessionId, isRunning: true })
       broadcast({ type: 'message.done', sessionId, message: user })
+      // File paths may contain seat names such as @codex.
+      const question = prompt.replace(/^请重点参考工作区文件：[^\n]*\n\n/, '')
       const mentions = mode === 'chat'
-        ? [...prompt.matchAll(/(?<![\w@])@(all|claude|codex|agy)\b/gi)].map(m => m[1].toLowerCase()) : []
+        ? [...question.matchAll(/(?<![\w@])@(all|claude|codex|agy)\b/gi)].map(m => m[1].toLowerCase()) : []
       const directed = mentions.length && !mentions.includes('all')
       const seats = directed ? agents.filter(id => mentions.includes(id))
         : selected?.length && !mentions.length ? [...new Set(selected)] : await availableAgents?.() ?? agents

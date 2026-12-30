@@ -47,6 +47,7 @@
   svg { @apply size-4 shrink-0; }
   dialog label { @apply flex flex-col gap-1; font-size: 13px; color: var(--text-secondary); }
   dialog input, dialog select { min-height: 36px; }
+  input[type=checkbox] { min-height: auto; accent-color: var(--accent); }
   #new-session-path { font-family: var(--font-mono); }
 }
 
@@ -132,6 +133,10 @@
   .prompt textarea { font: 14px/1.65 var(--font-mono); outline: none; }
   .prompt:has(textarea:focus-visible) { box-shadow: 0 0 0 1px var(--accent); }
   .prompt-actions { @apply mt-2 flex flex-wrap items-center gap-1; }
+
+  .file-row { @apply flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5; }
+  .file-row:hover { background: var(--bg-elevated); }
+  .file-row:has(:checked) { background: var(--accent-soft); color: var(--accent-hover); }
 
   /* Canvas */
   .canvas-status { min-height: 44px; font-size: 12px; }

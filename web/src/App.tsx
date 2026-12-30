@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, Plus, X } from 'lucide-react'
+import { AlertCircle, FolderOpen, Plus, X } from 'lucide-react'
 import type { AgentId, DiscussionMode } from '../../shared/types'
 import CanvasPane from './components/CanvasPane'
+import FolderPickerDialog, { folderName } from './components/FolderPickerDialog'
 import DiscussionPane from './components/DiscussionPane'
 import type { Editor } from './components/DrawioEmbed'
 import { useCouncilWs } from './hooks/useCouncilWs'
@@ -12,6 +13,8 @@ export default function App() {
   const { session, connected } = c
   const editor = useRef<Editor>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const [newPath, setNewPath] = useState('')
+  const [picker, setPicker] = useState<'new' | 'current'>()
   const [creating, setCreating] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [width, setWidth] = useState(46)
@@ -31,6 +34,10 @@ export default function App() {
       </select>
       <button className="outlined" disabled={!connected} onClick={() => dialog.current?.showModal()}>
         <Plus />新建会话
+      </button>
+      <button className="outlined max-w-[20vw] font-mono" aria-label="切换工作区" title={session?.workspacePath}
+        disabled={!connected || !session || session.isRunning} onClick={() => setPicker('current')}>
+        <FolderOpen className="accent" /><span className="truncate">{session ? folderName(session.workspacePath) : '工作区'}</span>
       </button>
       <div className="providers">
         {agents.map(id => {
@@ -71,7 +78,7 @@ export default function App() {
       </div>
     </main>}
     <dialog ref={dialog} className="panel m-auto w-100 max-w-[94vw] p-5 backdrop:bg-black/65"
-      aria-labelledby="new-title" onCancel={e => { if (creating) e.preventDefault() }}>
+      aria-labelledby="new-title" onClose={() => setNewPath('')} onCancel={e => { if (creating) e.preventDefault() }}>
       <form className="space-y-4" onSubmit={async e => {
         e.preventDefault()
         if (!flush() || creating) return
@@ -80,7 +87,7 @@ export default function App() {
         setCreating(true)
         const ok = await c.createSession({
           title: String(data.get('title')).trim() || undefined,
-          workspacePath: String(data.get('path')).trim() || undefined,
+          workspacePath: newPath || undefined,
           mode: data.get('mode') as DiscussionMode, scribe: data.get('scribe') as AgentId,
         })
         setCreating(false)
@@ -92,7 +99,16 @@ export default function App() {
         <h2 id="new-title"><span aria-hidden="true" className="star">✻</span> 新建会话</h2>
         {error}
         <label>会话标题<input id="new-session-title" name="title" placeholder="新建圆桌" autoFocus /></label>
-        <label>工作区路径<input id="new-session-path" name="path" placeholder="默认使用服务启动目录" /></label>
+        <div>
+          <label htmlFor="new-session-path">工作区路径</label>
+          <div className="mt-1 flex gap-2">
+            <input id="new-session-path" name="path" className="min-w-0 flex-1" placeholder="默认使用服务启动目录"
+              value={newPath} onChange={e => setNewPath(e.target.value)} />
+            <button type="button" className="outlined" disabled={creating} onClick={() => setPicker('new')}>
+              <FolderOpen />选择文件夹
+            </button>
+          </div>
+        </div>
         <label>讨论模式<select id="new-session-mode" name="mode">{Object.entries(modes).map(([id, label]) =>
           <option key={id} value={id}>{label}</option>)}</select></label>
         <label>执笔席位<select id="new-session-scribe" name="scribe">{agents.map(id => <option key={id} value={id}>{names[id]}</option>)}</select></label>
@@ -102,5 +118,10 @@ export default function App() {
         </div>
       </form>
     </dialog>
+    {picker && <FolderPickerDialog initialPath={(picker === 'new' ? newPath : session?.workspacePath) || '~'}
+      onClose={() => setPicker(undefined)} onSelect={workspacePath => {
+        if (picker === 'new') setNewPath(workspacePath)
+        else c.updateSettings({ workspacePath })
+      }} />}
   </div>
 }

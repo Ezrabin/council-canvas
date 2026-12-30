@@ -40,7 +40,7 @@
 
    如需运行构建版，第三步执行 `npm run build && npm start`，打开 [127.0.0.1:4310](http://127.0.0.1:4310)。
 
-创建会话时，选择一个已有且可写的工作目录，并指定可用的 CLI 担任执笔人。工作区路径留空时使用服务启动目录。新目录无需先执行 `git init`。
+创建会话时，选择已有文件夹并指定可用的 CLI 担任执笔人。路径留空时使用服务启动目录。讨论停止后，可通过顶栏的文件夹按钮切换工作区。点击 **+ 文件** 搜索并多选文件，发送时会将相对路径加入提示词。
 
 | 讨论模式 | 工作方式 |
 | --- | --- |
@@ -63,7 +63,7 @@ flowchart LR
   S -->|会话| F
 ```
 
-会话保存在工作区的 `.council-canvas/sessions/<id>/session.json`，同级的 `canvas/` 目录存放画布快照。会话索引默认位于 `~/.council-canvas/sessions-index.json`，可通过 `COUNCIL_DATA_DIR` 更改索引目录。若讨论涉及私密内容，请避免将会话文件提交到公开仓库。
+数据目录默认为 `~/.council-canvas`，可通过 `COUNCIL_DATA_DIR` 更改。索引为 `sessions-index.json`，会话保存在 `sessions/<id>/session.json`，画布快照保存在 `sessions/<id>/canvas/`。旧索引中的会话会在下次保存时复制到数据目录，原文件仍保留。
 
 ### 共享画图的双保险
 

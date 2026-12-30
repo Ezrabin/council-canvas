@@ -40,7 +40,7 @@ Use Node.js **22 or newer** with npm. Install and sign in to at least one of `cl
 
    To serve the built app at [127.0.0.1:4310](http://127.0.0.1:4310), use `npm run build && npm start` for step 3.
 
-Create a session, choose an existing writable workspace and assign an available CLI as scribe. A blank path uses the server's launch directory. A new folder works without `git init`.
+Choose an existing folder and an available scribe when creating a session. A blank path uses the server's launch directory. You can switch folders in the header while a discussion is idle. Use **+ 文件** to search and select files. Their relative paths are added to the prompt when you send it.
 
 | Discussion mode | How it works |
 | --- | --- |
@@ -63,7 +63,7 @@ flowchart LR
   S -->|Sessions| F
 ```
 
-The workspace holds `.council-canvas/sessions/<id>/session.json` and a sibling `canvas/` directory of snapshots. The session index defaults to `~/.council-canvas/sessions-index.json`. Set `COUNCIL_DATA_DIR` to move the index. Keep session files out of public commits if they contain private discussions.
+The data directory defaults to `~/.council-canvas`. Set `COUNCIL_DATA_DIR` to change it. It contains `sessions-index.json`, `sessions/<id>/session.json` and snapshots under `sessions/<id>/canvas/`. Older indexed sessions are copied here on their next save. Original files remain in place.
 
 ### Two ways to update the same diagram
 

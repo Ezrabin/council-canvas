@@ -72,7 +72,7 @@ export type WsServerEvent =
 
 export type WsClientCommand =
   | { type: 'session.subscribe'; sessionId: string }
-  | { type: 'session.update'; sessionId: string; mode?: DiscussionMode; scribe?: AgentId; engine?: CanvasEngineId }
+  | { type: 'session.update'; sessionId: string; workspacePath?: string; mode?: DiscussionMode; scribe?: AgentId; engine?: CanvasEngineId }
   | { type: 'run.start'; sessionId: string; prompt: string; agents?: AgentId[] }
   | { type: 'run.stop'; sessionId: string }
   | { type: 'canvas.update'; sessionId: string; xml: string; summary?: string }

@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronRight, CircleAlert, Info, PenLine, Square } from 'lucide-react'
+import { ArrowUp, ChevronRight, CircleAlert, Info, PenLine, Square, X } from 'lucide-react'
 import type { AgentId, ChatMessage, DiscussionMode } from '../../../shared/types'
-import type { Council } from '../hooks/useCouncilWs'
+import { api, type Council } from '../hooks/useCouncilWs'
 import { agents, modes, names } from '../labels'
 
 const phases = { initial: '独立初评', critique: '交叉挑刺', synthesis: '主席综合', reply: '自由回复' }
@@ -70,9 +70,70 @@ const Message = memo(function Message({ message: m, synced }: { message: ChatMes
   </article>
 })
 
+function FileList({ sessionId, workspacePath, selected, toggle, close }: {
+  sessionId: string
+  workspacePath: string
+  selected: string[]
+  toggle: (path: string) => void
+  close: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const [files, setFiles] = useState<string[]>([])
+  const [status, setStatus] = useState('正在搜索…')
+  const panel = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function outside(event: PointerEvent) {
+      if (!panel.current?.contains(event.target as Node) && !(event.target as Element).closest('#file-toggle')) close()
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [close])
+
+  useEffect(() => {
+    let active = true
+    setStatus('正在搜索…')
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api<{ files: string[]; workspacePath: string }>(
+          'sessions/' + sessionId + '/files?q=' + encodeURIComponent(query))
+        if (!active || result.workspacePath !== workspacePath) return
+        setFiles(result.files)
+        setStatus(result.files.length ? '' : '未找到匹配文件')
+      } catch (error) { if (active) setStatus(String(error)) }
+    }, query ? 150 : 0)
+    return () => { active = false; clearTimeout(timer) }
+  }, [query, sessionId, workspacePath])
+
+  return <div ref={panel} className="panel outlined absolute bottom-full left-0 z-10 mb-2 w-full max-w-110 p-2 shadow-xl"
+    role="dialog" aria-label="引用工作区文件" onKeyDown={e => { if (e.key === 'Escape') close() }}>
+    <div className="mb-1 flex gap-1">
+      <input id="file-search" name="fileSearch" type="search" aria-label="搜索工作区文件" autoFocus
+        placeholder="搜索工作区文件…" className="min-w-0 flex-1" value={query} onChange={e => setQuery(e.target.value)} />
+      <button className="accent" onClick={close}>完成</button>
+    </div>
+    <div className="max-h-[min(32dvh,18rem)] overflow-auto font-mono text-xs" key={query}>
+      {status ? <p role="status" className="secondary p-2 wrap-anywhere">{status}</p> : files.map(path =>
+        <label className="file-row" key={path} title={path}>
+          <input type="checkbox" checked={selected.includes(path)} onChange={() => toggle(path)} />
+          <span className="truncate">{path}</span>
+        </label>)}
+    </div>
+  </div>
+}
+
 export default function DiscussionPane({ council: c, flush }: { council: Council; flush: () => boolean }) {
   const { mode, scribe, messages, canvasVersions, isRunning } = c.session
   const [draft, setDraft] = useState('')
+  const [files, setFiles] = useState<string[]>([])
+  const [showFiles, setShowFiles] = useState(false)
+  useEffect(() => {
+    setFiles([])
+    setShowFiles(false)
+  }, [c.session.id, c.session.workspacePath])
+  function toggleFile(path: string) {
+    setFiles(list => list.includes(path) ? list.filter(file => file !== path) : [...list, path])
+  }
   const field = useRef<HTMLTextAreaElement>(null)
   const feed = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -89,7 +150,11 @@ export default function DiscussionPane({ council: c, flush }: { council: Council
     if (!prompt || isRunning || !c.connected || !flush()) return
     const mentions = [...prompt.matchAll(/(?<![\w@])@(all|claude|codex|agy)\b/gi)].map(m => m[1].toLowerCase())
     const selected = agents.filter(id => mentions.includes(id))
-    if (c.sendPrompt(prompt, mentions.includes('all') || !selected.length ? undefined : selected)) {
+    const paths = files.map(file => /[,\r\n"]/.test(file) ? JSON.stringify(file) : file)
+    const question = paths.length ? '请重点参考工作区文件：' + paths.join(', ') + '\n\n' + prompt : prompt
+    if (c.sendPrompt(question, mentions.includes('all') || !selected.length ? undefined : selected)) {
+      setFiles([])
+      setShowFiles(false)
       setDraft('')
       follow.current = true
     }
@@ -135,6 +200,10 @@ export default function DiscussionPane({ council: c, flush }: { council: Council
       </div>
     </div>
     <div className="prompt">
+      {!!files.length && <div className="mb-2 flex max-h-24 flex-wrap gap-1 overflow-auto">
+        {files.map(path => <button key={path} className="pill max-w-full" title={path} aria-label={'移除 ' + path}
+          onClick={() => toggleFile(path)}><span className="truncate">{path}</span><X /></button>)}
+      </div>}
       <div className="flex gap-2">
         <span aria-hidden="true" className="prompt-sign">&gt;</span>
         <textarea id="discussion-input" name="prompt" ref={field} rows={3} className="min-w-0 flex-1 resize-none" value={draft}
@@ -146,7 +215,9 @@ export default function DiscussionPane({ council: c, flush }: { council: Council
             }
           }} />
       </div>
-      <div className="prompt-actions">
+      <div className="prompt-actions relative">
+        {showFiles && <FileList sessionId={c.session.id} workspacePath={c.session.workspacePath}
+          selected={files} toggle={toggleFile} close={() => setShowFiles(false)} />}
         {['all', ...agents].map(id => <button className={'pill ' + id} key={id} onClick={() => {
           const input = field.current!
           const start = input.selectionStart
@@ -155,6 +226,8 @@ export default function DiscussionPane({ council: c, flush }: { council: Council
           input.focus()
           requestAnimationFrame(() => input.setSelectionRange(start + text.length, start + text.length))
         }}>@{id}</button>)}
+        <button id="file-toggle" className="pill accent" aria-expanded={showFiles}
+          onClick={() => setShowFiles(!showFiles)}>+ 文件</button>
         {isRunning ? <button className="ml-auto stop" disabled={!c.connected} onClick={c.stopRun}><Square />停止讨论</button>
           : <button className="primary ml-auto" disabled={!draft.trim() || !c.connected} onClick={submit}><ArrowUp />发送</button>}
       </div>

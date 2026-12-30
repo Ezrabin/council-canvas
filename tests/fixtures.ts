@@ -13,11 +13,12 @@ afterEach(() => {
 
 export function fixture() {
   const workspacePath = mkdtempSync(join(tmpdir(), 'council-test-'))
-  dirs.push(workspacePath)
-  const storage = new SessionStorage(workspacePath)
+  const dataDir = mkdtempSync(join(tmpdir(), 'council-data-'))
+  dirs.push(workspacePath, dataDir)
+  const storage = new SessionStorage(dataDir)
   const session = storage.createSession({ workspacePath })
   const canvasManager = new CanvasManager(storage)
-  return { session, storage, workspacePath, canvasManager }
+  return { session, storage, workspacePath, dataDir, canvasManager }
 }
 
 export const blank = new DrawioAdapter().defaultContent()

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once, EventEmitter } from 'node:events'
-import { writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { Readable } from 'node:stream'
@@ -23,7 +23,7 @@ async function start() {
   function fetch(url: string, options?: { method?: string; body?: string }) {
     return new Promise<Response>(resolve => {
       const request = Object.assign(Readable.from([Buffer.from(options?.body ?? '')]), {
-        headers: { host: '127.0.0.1:4310' }, method: options?.method ?? 'GET', url: new URL(url).pathname,
+        headers: { host: '127.0.0.1:4310' }, method: options?.method ?? 'GET', url: new URL(url).pathname + new URL(url).search,
       })
       let status = 200
       server.emit('request', request, {
@@ -68,6 +68,19 @@ it('routes WS commands by subscription and runs injected MCP over both wire form
   const send = (type: string, data = {}) => client.emit('message', JSON.stringify({ type, sessionId: session.id, ...data }))
   try {
     send('session.subscribe')
+    const next = join(workspacePath, 'next')
+    mkdirSync(next)
+    session.agentSessionIds = { claude: 'previous' }
+    send('session.update', { workspacePath: next })
+    expect(events.at(-1)).toEqual({ type: 'session.snapshot', session })
+    expect(session.agentSessionIds).toEqual({})
+    expect(session.workspacePath).toBe(next)
+    session.isRunning = true
+    send('session.update', { workspacePath })
+    expect(events.at(-1)).toMatchObject({ type: 'error', message: '请先停止当前讨论再切换工作区' })
+    expect(session.workspacePath).toBe(next)
+    session.isRunning = false
+    send('session.update', { workspacePath })
     send('session.update', { mode: 'chat', scribe: 'codex' })
     send('canvas.update', { sessionId: storage.createSession({ workspacePath }).id, xml: drawing })
     send('run.start', { prompt: '@codex 讨论' })
@@ -128,3 +141,33 @@ it('routes WS commands by subscription and runs injected MCP over both wire form
     await expect.poll(() => events.at(-1)).toMatchObject({ type: 'canvas.updated', version: { version: 3 } })
   } finally { client.emit('close'); server.ws.close() }
 }, 15000)
+
+it('browses directories, searches files and switches workspaces only while idle', async () => {
+  const { server, fetch, origin, url, workspacePath, session, dataDir } = await start()
+  try {
+    const next = join(workspacePath, '.hidden')
+    mkdirSync(next)
+    writeFileSync(join(next, 'hello.ts'), '')
+    writeFileSync(join(next, 'other.md'), '')
+    expect(existsSync(join(workspacePath, '.council-canvas'))).toBe(false)
+    expect(existsSync(join(dataDir, 'sessions', session.id, 'session.json'))).toBe(true)
+    const listing = origin + '/api/fs/list?hidden=1&path=' + encodeURIComponent(workspacePath)
+    expect(await (await fetch(listing)).json()).toMatchObject({
+      path: workspacePath, entries: [{ name: '.hidden', path: next }], recentWorkspaces: [workspacePath],
+    })
+    const patch = (path: string) => fetch(url, { method: 'PATCH', body: JSON.stringify({ workspacePath: path }) })
+    session.agentSessionIds = { codex: 'old' }
+    expect((await patch(next + '/missing')).status).toBe(400)
+    expect((await patch(workspacePath + '/.')).ok).toBe(true)
+    expect(session.agentSessionIds).toEqual({ codex: 'old' })
+    session.isRunning = true
+    const blocked = await patch(next)
+    expect(blocked.status).toBe(400)
+    expect(await blocked.json()).toEqual({ error: '请先停止当前讨论再切换工作区' })
+    expect(session.workspacePath).toBe(workspacePath)
+    session.isRunning = false
+    expect((await patch(next)).ok).toBe(true)
+    expect(session.agentSessionIds).toEqual({})
+    expect(await (await fetch(url + '/files?q=HELLO')).json()).toEqual({ workspacePath: next, files: ['hello.ts'] })
+  } finally { server.ws.close() }
+})

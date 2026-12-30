@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AgentId, ProviderStatus, SessionState, WsClientCommand, WsServerEvent } from '../../../shared/types'
 
-type Settings = Partial<Pick<SessionState, 'mode' | 'scribe' | 'title'>>
-type Input = Settings & { workspacePath?: string }
+type Settings = Partial<Pick<SessionState, 'mode' | 'scribe' | 'title' | 'workspacePath'>>
 type Summary = Pick<SessionState, 'id' | 'title'>
 
-async function api<T>(path: string, body?: object, method = 'POST'): Promise<T> {
+export async function api<T>(path: string, body?: object, method = 'POST'): Promise<T> {
   const response = await fetch('/api/' + path, body && {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
@@ -63,7 +62,7 @@ export function useCouncilWs() {
     if (socket.current?.readyState === WebSocket.OPEN) send({ type: 'session.subscribe', sessionId: id })
   }
 
-  async function createSession(input: Input) {
+  async function createSession(input: Settings) {
     try {
       const { id, title } = await api<SessionState>('sessions', input)
       setSessions(old => [{ id, title }, ...old])

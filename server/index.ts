@@ -7,6 +7,7 @@ import type { AgentId, SessionState, WsClientCommand, WsServerEvent } from '../s
 import { activeCanvas, CanvasManager } from './canvas/manager.js'
 import { detectProviders } from './cli/detect.js'
 import { LocalCliRunner, type CliRunner } from './cli/runner.js'
+import { listDirectory, listWorkspaceFiles, pickSystemFolder, validateDirectory } from './fs.js'
 import { CouncilOrchestrator } from './orchestrator/council.js'
 import { agents, SessionStorage, type SessionOptions } from './storage.js'
 
@@ -81,7 +82,13 @@ export function createServer(options: {
     }
   }
   function patch(session: SessionState, input: SessionOptions) {
-    Object.assign(session, settings(input))
+    const changes = settings(input)
+    if (input.workspacePath !== undefined) {
+      if (session.isRunning) throw new Error('请先停止当前讨论再切换工作区')
+      changes.workspacePath = validateDirectory(input.workspacePath)
+      if (changes.workspacePath !== session.workspacePath) session.agentSessionIds = {}
+    }
+    Object.assign(session, changes)
     storage.saveSession(session)
     broadcast({ type: 'session.snapshot', session })
     return session
@@ -103,8 +110,15 @@ export function createServer(options: {
     }
     try {
       if (!allowed(req)) return json({ error: '来源无效' }, 403)
-      const path = new URL(req.url!, 'http://localhost').pathname
       const method = req.method
+      const { pathname: path, searchParams } = new URL(req.url!, 'http://localhost')
+      if (method === 'GET' && path === '/api/fs/list') {
+        const listing = listDirectory(searchParams.get('path') || undefined, searchParams.get('hidden') === '1')
+        return json({ ...listing, recentWorkspaces: storage.listRecentWorkspaces() })
+      }
+      if (method === 'POST' && path === '/api/fs/pick-folder') {
+        return json(await pickSystemFolder((await readBody(req)).initialPath))
+      }
       if (method === 'GET' && path === '/api/health') return json({ ok: true })
       if (method === 'GET' && path === '/api/providers') return json(await providers())
       if (path === '/api/sessions') {
@@ -122,6 +136,8 @@ export function createServer(options: {
         switch (action) {
           case 'GET ': return json(session)
           case 'PATCH ': return json(patch(session, await readBody(req)))
+          case 'GET /files': return json({ workspacePath: session.workspacePath,
+            files: listWorkspaceFiles(session.workspacePath, searchParams.get('q') ?? '') })
           case 'GET /canvas': return json({ ...activeCanvas(session), scribe: session.scribe,
             versions: session.canvasVersions.map(({ xml, ...meta }) => meta) })
           case 'POST /canvas':

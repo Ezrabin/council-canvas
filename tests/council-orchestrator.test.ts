@@ -76,6 +76,15 @@ it('routes chat mentions and shares recent history and manual edits', async () =
   expect(calls).toHaveLength(6)
 })
 
+it('keeps file references in the prompt without treating filenames as mentions', async () => {
+  const { session, council, calls } = setup()
+  session.mode = 'chat'
+  const prompt = '请重点参考工作区文件：docs/@codex.md, src/index.ts\n\n@claude 请评审'
+  await council.startRun(session, prompt)
+  expect(calls.map(call => call.agent)).toEqual(['claude'])
+  expect(calls[0].prompt).toContain(prompt)
+})
+
 it('isolates rejected seats and nonzero exits', async () => {
   const { council, session } = setup(async o => {
     if (o.agent === 'codex') throw new Error('未安装')

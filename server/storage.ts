@@ -3,14 +3,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { CanvasVersion, SessionState } from '../shared/types.js'
+import { validateDirectory } from './fs.js'
 import { getCanvasAdapter } from './canvas/stubs.js'
 
 export const agents = ['claude', 'codex', 'agy'] as const
 export type SessionOptions = Partial<Pick<SessionState, 'title' | 'workspacePath' | 'scribe' | 'mode' | 'engine'>>
-
-function directory(session: SessionState) {
-  return join(session.workspacePath, '.council-canvas', 'sessions', session.id)
-}
 
 function writeAtomic(file: string, data: string) {
   mkdirSync(dirname(file), { recursive: true })
@@ -28,8 +25,15 @@ export class SessionStorage {
   private index: Map<string, string>
   private indexFile: string
 
+  private dataDir: string
+
+  private directory(session: SessionState) {
+    return join(this.dataDir, 'sessions', session.id)
+  }
+
   constructor(defaultDataDir = process.env.COUNCIL_DATA_DIR ?? join(homedir(), '.council-canvas')) {
-    this.indexFile = join(defaultDataDir, 'sessions-index.json')
+    this.dataDir = resolve(defaultDataDir)
+    this.indexFile = join(this.dataDir, 'sessions-index.json')
     this.index = new Map(existsSync(this.indexFile) ? JSON.parse(readFileSync(this.indexFile, 'utf8')) : [])
   }
 
@@ -44,7 +48,7 @@ export class SessionStorage {
     }
     const session: SessionState = {
       id: randomUUID(), title: options.title?.trim() || '新建圆桌',
-      workspacePath: resolve(options.workspacePath || process.cwd()),
+      workspacePath: validateDirectory(options.workspacePath === undefined ? process.cwd() : options.workspacePath),
       mode: options.mode ?? 'roundtable', scribe: options.scribe ?? 'claude', engine,
       agentSessionIds: {}, messages: [], canvasVersions: [initial], activeCanvasVersion: 1,
       isRunning: false, createdAt: now, updatedAt: now,
@@ -72,10 +76,13 @@ export class SessionStorage {
   }
 
   saveSession(session: SessionState) {
-    const file = join(directory(session), 'session.json')
+    const file = join(this.directory(session), 'session.json')
     const updatedAt = new Date().toISOString()
     writeAtomic(file, JSON.stringify({ ...session, updatedAt }))
-    if (!this.index.has(session.id)) {
+    if (this.index.get(session.id) !== file) {
+      if (this.index.has(session.id)) {
+        for (const version of session.canvasVersions) this.saveCanvasVersionFile(session, version)
+      }
       const index = new Map(this.index).set(session.id, file)
       writeAtomic(this.indexFile, JSON.stringify([...index]))
       this.index = index
@@ -89,9 +96,18 @@ export class SessionStorage {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   }
 
+  listRecentWorkspaces(limit = 8): string[] {
+    const recent = new Set<string>()
+    for (const session of this.listSessions()) {
+      if (recent.size >= limit) break
+      try { recent.add(validateDirectory(session.workspacePath)) } catch { /* workspace moved */ }
+    }
+    return [...recent]
+  }
+
   saveCanvasVersionFile(session: SessionState, version: CanvasVersion) {
     const name = 'v' + String(version.version).padStart(3, '0') + getCanvasAdapter(version.engine).fileExtension
-    writeAtomic(join(directory(session), 'canvas', name), version.xml)
+    writeAtomic(join(this.directory(session), 'canvas', name), version.xml)
   }
 
   exportSpecMarkdown(session: SessionState) {
