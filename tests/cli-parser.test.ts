@@ -92,6 +92,56 @@ describe('Codex exec --json', () => {
 })
 
 describe('Antigravity stream-json', () => {
+  const step = (step_update: unknown) => parse('agy', { event: 'step_update', step_update })
+  const result = (result: unknown) => parse('agy', { event: 'result', result })
+
+  it('replays the agy 1.6.5 stream including the last newline without raw metadata', () => {
+    const conversation_id = '156b4251-5310-422d-a74d-6ed1dbd4f247'
+    const session = { type: 'session_id', sessionId: conversation_id }
+    const reply = { conversation_id, step_index: 1, step_type: 'agent_response' }
+    expect([
+      parse('agy', { event: 'init', conversation_id,
+        init: { cwd: '...', tools: ['canvas_read'], permission_mode: 'request-review' } }),
+      step({ conversation_id, step_index: 0, state: 'DONE', step_type: 'user_input' }),
+      step({ ...reply, state: 'ACTIVE', text_delta: '连通' }),
+      step({ ...reply, state: 'DONE', text_delta: '\n', duration_seconds: 5.148609,
+        usage: { input_tokens: 31395, output_tokens: 178, thinking_tokens: 176 } }),
+      result({ conversation_id, status: 'SUCCESS', response: '连通\n', duration_seconds: 24.85081, num_turns: 1 }),
+    ]).toEqual([
+      [session],
+      [session],
+      [session, { type: 'text_delta', text: '连通' }],
+      [session, { type: 'text_delta', text: '\n' }],
+      [session, { type: 'final_text', text: '连通\n' }],
+    ])
+  })
+
+  it('consumes heartbeats and echoed prompts even without a session ID', () => {
+    expect(step({ state: 'DONE' })).toEqual([])
+    expect(step({ step_type: 'user_input', text_delta: 'prompt' })).toEqual([])
+    expect(result({ status: 'SUCCESS', response: '' })).toEqual([])
+  })
+
+  it.each(['thinking_delta', 'thought_delta', 'thinking', 'thought'])('streams %s before text', key => {
+    expect(step({ [key]: 'plan', text_delta: 'reply' })).toEqual([
+      { type: 'thinking', text: 'plan' }, { type: 'text_delta', text: 'reply' },
+    ])
+  })
+
+  it('distinguishes nested tool calls from tool output', () => {
+    expect(step({ step_type: 'tool_call', tool_call: { name: 'read', arguments: { id: 1 } } }))
+      .toEqual([{ type: 'tool_use', toolName: 'read', text: '{"id":1}' }])
+    expect(step({ step_type: 'tool_result', tool_name: 'read', tool_result: 'ok' }))
+      .toEqual([{ type: 'tool_result', toolName: 'read', text: 'ok' }])
+  })
+
+  it('reports a failed status or explicit error and preserves any response', () => {
+    expect(result({ status: 'FAILED' })).toEqual([{ type: 'error', text: 'FAILED' }])
+    expect(result({ status: 'SUCCESS', error: { message: 'offline' }, response: 'partial' })).toEqual([
+      { type: 'error', text: 'offline' }, { type: 'final_text', text: 'partial' },
+    ])
+  })
+
   it('accepts both session keys and thought variants', () => {
     expect(parse('agy', { conversation_id: 'a1', type: 'thought', content: 'plan' })).toEqual([
       { type: 'session_id', sessionId: 'a1' }, { type: 'thinking', text: 'plan' },

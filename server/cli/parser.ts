@@ -80,6 +80,52 @@ function parseCodex(data: Data): CliEvent[] {
   }
 }
 
+// An empty array consumes a known protocol event. Undefined delegates to legacy parsing.
+function parseAgy(data: Data): CliEvent[] | undefined {
+  const { event } = data
+  if (event !== 'init' && event !== 'step_update' && event !== 'result') return
+  const payload = record(data[event])
+  if (event === 'result' && typeof data.result === 'string') return
+
+  const events: CliEvent[] = []
+  const sessionId = firstString(payload.conversation_id, data.conversation_id, data.session_id)
+  if (sessionId) events.push({ type: 'session_id', sessionId })
+  if (event === 'init') return events
+
+  if (event === 'result') {
+    const { status, response, error } = payload
+    if (error || (status != null && status !== 'SUCCESS')) {
+      const text = firstString(record(error).message, error, payload.message, detail(error || status))
+      events.push({ type: 'error', text: text || 'agy failed' })
+    }
+    if (typeof response === 'string' && response) events.push({ type: 'final_text', text: response })
+    return events
+  }
+
+  const step = payload
+  if (step.step_type === 'user_input') return events
+  const thought = firstString(step.thinking_delta, step.thought_delta, step.thinking, step.thought)
+  if (thought) events.push({ type: 'thinking', text: thought })
+  if (typeof step.text_delta === 'string' && step.text_delta) {
+    events.push({ type: 'text_delta', text: step.text_delta })
+  }
+
+  const kind = firstString(step.step_type)
+  if (kind.includes('tool') || step.tool_name || step.tool || step.tool_call || step.tool_result != null) {
+    const call = record(step.tool_call ?? step.tool)
+    const result = record(step.tool_result)
+    const completed = kind.includes('result') || step.tool_result != null ||
+      step.output != null || step.result != null || step.state === 'DONE'
+    events.push(...parseBlock({
+      ...step, ...call, ...result,
+      type: completed ? 'tool_result' : 'tool_use',
+      name: firstString(step.tool_name, step.tool, call.tool_name, call.name, call.tool, result.name, step.name),
+      output: result.output ?? result.result ?? result.content ?? step.tool_result ?? step.output ?? call.output,
+    }))
+  }
+  return events
+}
+
 function parseContent(agent: AgentId, data: Data): CliEvent[] {
   if (data.type === 'error' || data.type === 'turn.failed' || data.is_error === true) {
     const error = record(data.error)
@@ -126,6 +172,10 @@ export function parseCliStreamLine(agent: AgentId, rawLine: string): CliEvent[] 
   const raw: CliEvent = { type: 'raw', text: line }
   try {
     const data = record(JSON.parse(line))
+    if (agent === 'agy') {
+      const parsed = parseAgy(data)
+      if (parsed) return parsed
+    }
     const events: CliEvent[] = []
     const sessionId = agent === 'codex' ? firstString(data.thread_id) : firstString(data.session_id, data.conversation_id)
     if (sessionId) events.push({ type: 'session_id', sessionId })

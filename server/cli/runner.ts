@@ -28,7 +28,7 @@ export interface CliRunner {
   run(options: CliRunOptions): Promise<CliRunResult>
 }
 
-function buildArgs(options: CliRunOptions): string[] {
+export function buildArgs(options: CliRunOptions): string[] {
   const { agent, prompt, workspacePath, resumeSessionId, mcpConfigPath, mcpServerCommand } = options
   switch (agent) {
     case 'claude': {
@@ -42,6 +42,7 @@ function buildArgs(options: CliRunOptions): string[] {
       const args = resumeSessionId
         ? ['exec', 'resume', '--json', '-c', 'sandbox_mode="read-only"']
         : ['exec', '--json', '--sandbox', 'read-only', '-C', workspacePath]
+      args.push('--skip-git-repo-check')
       if (mcpServerCommand) {
         const { command, args: serverArgs = [], env = {} } = mcpServerCommand
         const key = 'mcp_servers.council_canvas'
