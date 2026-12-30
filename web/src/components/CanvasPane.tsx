@@ -32,9 +32,9 @@ function Source({ xml }: { xml: string }) {
     } catch { setLabel('复制失败，请手动复制') }
     setTimeout(() => setLabel('复制源码'), 2000)
   }
-  return <div className="absolute inset-0 bg-[#0B0F17]">
-    <button className="absolute top-2 right-3 bg-slate-800" onClick={copy}>{label === '已复制' ? <Check /> : <Copy />}{label}</button>
-    <pre className="h-full overflow-auto p-5 pt-14 text-xs leading-6 text-sky-200">{source}</pre>
+  return <div className="source absolute inset-0">
+    <button className="absolute top-2 right-3 outlined" onClick={copy}>{label === '已复制' ? <Check /> : <Copy />}{label}</button>
+    <pre className="h-full overflow-auto p-5 pt-14 font-mono leading-6" tabIndex={0} aria-label="XML 源码"><code>{source}</code></pre>
   </div>
 }
 
@@ -84,32 +84,34 @@ export default function CanvasPane({ council: c, editor }: { council: Council; e
         <button aria-pressed={source} onClick={() => { if (editor.current?.flush()) setSource(true) }}><CodeXml />XML 源码</button>
       </div>
     </div>
-    <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2 text-xs text-slate-400">
-      <b className="font-mono text-slate-200">v{canvas.version}</b>
+    <div className="toolbar canvas-status">
+      <b className="font-mono">v{canvas.version}</b>
       <span className={canvas.author}>{authors[canvas.author]}</span>
-      <button className="pill" aria-pressed={highlighted} disabled={!count || source} title="高亮本轮变动（只读）"
+      <button className="pill changes" aria-pressed={highlighted} disabled={!count || source} title="高亮本轮变动（只读）"
         onClick={() => { if (editor.current?.flush()) setHighlighted(!highlighted) }}>
         <Sparkles />{count} 个变动{highlighted && ' · 取消高亮'}
       </button>
-      {readOnly && <button className="ml-auto text-amber-300" onClick={() => select()}>只读预览 · 返回最新</button>}
+      {readOnly && <button className="ml-auto accent" onClick={() => select()}>只读预览 · 返回最新</button>}
       {!!preview && <button disabled={!c.connected} onClick={() => {
         if (c.rollbackCanvas(preview)) select()
       }}><Undo2 />回滚至此版本</button>}
     </div>
     <div className="relative min-h-0 flex-1 overflow-hidden">
-      <DrawioEmbed ref={editor} key={readOnly ? 'preview' : 'live'} canvas={canvas} highlighted={highlighted}
-        readOnly={readOnly} onUserEdit={xml => c.syncUserCanvas(xml, '手动编辑画布')} />
+      <div className="h-full" inert={source}>
+        <DrawioEmbed ref={editor} key={readOnly ? 'preview' : 'live'} canvas={canvas} highlighted={highlighted}
+          readOnly={readOnly} onUserEdit={xml => c.syncUserCanvas(xml, '手动编辑画布')} />
+      </div>
       {source && <Source key={canvas.version} xml={canvas.xml} />}
     </div>
-    <footer className="border-t border-slate-800 p-3">
-      <div className="mb-2 flex flex-wrap items-center gap-1 text-xs text-slate-400">
+    <footer className="history">
+      <div className="exports">
         <History />版本记录
         <button className="ml-auto" onClick={saveFile}><Download />.drawio</button>
         <button onClick={() => editor.current?.exportImage('png')}>PNG</button>
         <button onClick={() => editor.current?.exportImage('svg')}>SVG</button>
         <a href={'/api/sessions/' + id + '/export/spec'} download="SPEC.md" title="导出当前会话与最新画布记录"><FileText />SPEC.md</a>
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1" ref={timeline}>
+      <div className="flex gap-2 overflow-x-auto p-1" ref={timeline}>
         {canvasVersions.map(v => <button key={v.version} className="version" title={v.summary}
           aria-pressed={v.version === canvas.version} onClick={() => select(v.version)}>
           <b className="font-mono">v{v.version}</b><span className={v.author}>{authors[v.author]}</span>

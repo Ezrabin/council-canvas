@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronRight, CircleAlert, GitFork, Info, MessagesSquare, PenLine, Square } from 'lucide-react'
+import { ArrowUp, ChevronRight, CircleAlert, Info, PenLine, Square } from 'lucide-react'
 import type { AgentId, ChatMessage, DiscussionMode } from '../../../shared/types'
 import type { Council } from '../hooks/useCouncilWs'
 import { agents, modes, names } from '../labels'
@@ -27,34 +27,43 @@ function Process({ message }: { message: ChatMessage }) {
     return () => clearInterval(timer)
   }, [live])
   const duration = message.durationMs ?? Math.max(0, now - Date.parse(message.startedAt))
-  return <div className="rounded-lg bg-black/20 text-xs text-slate-400">
-    <button className="w-full" aria-expanded={open} onClick={() => setOpen(!open)}>
+  return <div className="process">
+    <button className="process-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
       <ChevronRight className={open ? 'rotate-90' : ''} />
-      {live && <i className="dot animate-pulse text-emerald-400" />}
-      {live ? '正在处理' : '已展示'} {events.length} 步思考与调用
-      <span className="ml-auto font-mono">{(duration / 1000).toFixed(1)}s</span>
+      {live && <span aria-hidden="true" className="star pulse">✻</span>}
+      <span className="truncate">{live ? '正在处理 ' : ''}{events.length} 步思考与调用</span>
+      <span className="ml-auto">{(duration / 1000).toFixed(1)}s</span>
     </button>
-    {open && <ol className="space-y-2 px-3 pb-3">
+    {open && <ol className="space-y-2 py-2 pl-2">
       {!events.length && <li>{live ? '等待席位响应…' : '暂无过程记录'}</li>}
-      {events.map(e => <li key={e.id} className="border-l border-slate-700 pl-3">
-        <b className={e.kind === 'error' ? 'text-rose-300' : 'text-slate-300'}>{e.title} {e.toolName}</b>
-        <div className="whitespace-pre-wrap font-mono leading-5">{e.detail}</div>
+      {events.map(e => <li key={e.id}>
+        <b className={e.kind === 'error' ? 'error-text' : 'event-title'}>
+          <span aria-hidden="true">● </span>{e.title} {e.toolName}
+        </b>
+        {e.detail && <div className={'event-detail ' + (e.kind === 'thinking' ? 'italic' : '')}>
+          <span aria-hidden="true">⎿</span><span>{e.detail}</span>
+        </div>}
       </li>)}
     </ol>}
   </div>
 }
 
 const Message = memo(function Message({ message: m, synced }: { message: ChatMessage; synced: boolean }) {
-  if (m.role !== 'agent') return <div className={m.role === 'user' ? 'user-message' : 'text-slate-400'}>{m.content}</div>
-  return <article className="panel space-y-3 p-3.5">
-    <div className="flex items-center gap-2 text-xs">
-      {m.agentId && <strong className={'badge ' + m.agentId}>{names[m.agentId]}</strong>}
-      <span className="text-slate-400">{m.phase && phases[m.phase]}</span>
-      <time className="ml-auto font-mono text-slate-500">{new Date(m.startedAt).toLocaleTimeString('zh-CN')}</time>
+  if (m.role === 'system') return <div className="secondary">{m.content}</div>
+  if (m.role === 'user') return <div className="user-message">
+    <span aria-hidden="true" className="prompt-sign">&gt;</span><span>{m.content}</span>
+  </div>
+  return <article className="reply">
+    <div className="flex items-center gap-2">
+      {m.agentId && <strong className={'flex items-center gap-2 ' + m.agentId}>
+        <i className={m.status === 'streaming' ? 'dot pulse' : 'dot'} />{names[m.agentId]}
+      </strong>}
+      {m.phase && <span className="phase">{phases[m.phase]}</span>}
+      <time dateTime={m.startedAt} className="secondary ml-auto font-mono text-xs">{new Date(m.startedAt).toLocaleTimeString('zh-CN')}</time>
     </div>
     <Process message={m} />
-    {m.content && <div className="whitespace-pre-wrap leading-6">{splitReply(m.content).map((part, i) =>
-      i % 2 ? <div key={i} className="notice my-1 text-sky-300"><GitFork />
+    {m.content && <div className="whitespace-pre-wrap">{splitReply(m.content).map((part, i) =>
+      i % 2 ? <div key={i} className="diagram-status"><span aria-hidden="true">⎿</span>
         {m.status === 'streaming' ? '正在生成架构图…' : synced ? '已同步最新架构图至右侧画布' : '已收起图稿，未确认同步'}
       </div> : part)}</div>}
     {m.status === 'error' && <div className="notice danger"><CircleAlert />{m.error || '席位响应失败'}</div>}
@@ -91,9 +100,9 @@ export default function DiscussionPane({ council: c, flush }: { council: Council
         {Object.entries(modes).map(([id, label]) => <button key={id} disabled={isRunning || !c.connected}
           aria-pressed={mode === id} onClick={() => c.updateSettings({ mode: id as DiscussionMode })}>{label}</button>)}
       </div>
-      <label className="ml-auto flex items-center gap-1 text-xs text-slate-400" title="执笔可写画布，其余只读审图">
+      <label className="ml-auto flex items-center gap-1 text-xs secondary" title="执笔可写画布，其余只读审图">
         <PenLine />执笔
-        <select className={scribe} value={scribe} disabled={!c.connected}
+        <select id="scribe-select" name="scribe" className={scribe} value={scribe} disabled={!c.connected}
           onChange={e => c.updateSettings({ scribe: e.target.value as AgentId })}>
           {agents.map(id => <option key={id} value={id}>{names[id]}</option>)}
         </select><Info aria-label="执笔可写画布，其余只读审图" />
@@ -108,24 +117,36 @@ export default function DiscussionPane({ council: c, flush }: { council: Council
         el.dataset.last = String(el.scrollTop)
       }}>
       <div className="space-y-4 p-4 wrap-anywhere">
-        {!messages.length && <div className="empty">
-          <MessagesSquare /><h2>开始一场架构讨论</h2><p>{hints[mode]}</p>
-          <div className="flex gap-2">{agents.map(id => <span key={id} className={'badge ' + id}>{names[id]}</span>)}</div>
+        {!messages.length && <div className="panel welcome">
+          <h2><span className="star" aria-hidden="true">✻</span> 欢迎使用 Council Canvas</h2>
+          <dl>
+            <dt>工作区</dt><dd className="font-mono">{c.session.workspacePath}</dd>
+            <dt>模式</dt><dd><strong>{modes[mode]}</strong> · {hints[mode]}</dd>
+            <dt>席位</dt><dd className="flex flex-wrap gap-2">{agents.map(id => {
+              const provider = c.providers.find(p => p.id === id)
+              return <span key={id} className={'badge ' + (provider?.available ? id : 'secondary')}>
+                <i className="dot" />{names[id]} {!provider ? '探测中' : provider.available ? '就绪' : '不可用'}
+              </span>
+            })}</dd>
+          </dl>
         </div>}
         {messages.map(m => <Message key={m.id} message={m} synced={m.content.includes('drawio-xml') &&
           canvasVersions.some(v => v.author === m.agentId && v.createdAt >= m.startedAt && v.createdAt <= (m.finishedAt ?? ''))} />)}
       </div>
     </div>
-    <div className="panel m-3 mt-0 p-2 focus-within:border-sky-600">
-      <textarea ref={field} rows={3} className="w-full resize-none p-2 outline-none" value={draft}
-        placeholder="描述需求或提出问题，Shift + Enter 换行" aria-label="讨论内容"
-        onChange={e => setDraft(e.target.value)} onKeyDown={e => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-            e.preventDefault()
-            submit()
-          }
-        }} />
-      <div className="flex flex-wrap items-center gap-1">
+    <div className="prompt">
+      <div className="flex gap-2">
+        <span aria-hidden="true" className="prompt-sign">&gt;</span>
+        <textarea id="discussion-input" name="prompt" ref={field} rows={3} className="min-w-0 flex-1 resize-none" value={draft}
+          placeholder="描述需求或提出问题，Shift + Enter 换行" aria-label="讨论内容"
+          onChange={e => setDraft(e.target.value)} onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              e.preventDefault()
+              submit()
+            }
+          }} />
+      </div>
+      <div className="prompt-actions">
         {['all', ...agents].map(id => <button className={'pill ' + id} key={id} onClick={() => {
           const input = field.current!
           const start = input.selectionStart

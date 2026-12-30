@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlertCircle, Blocks, GripVertical, Plus, X } from 'lucide-react'
+import { AlertCircle, Plus, X } from 'lucide-react'
 import type { AgentId, DiscussionMode } from '../../shared/types'
 import CanvasPane from './components/CanvasPane'
 import DiscussionPane from './components/DiscussionPane'
@@ -22,34 +22,34 @@ export default function App() {
   </div>
 
   return <div className="flex h-dvh flex-col">
-    <header className="flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-3">
-      <h1 className="flex items-center gap-2 text-base font-semibold tracking-tight"><Blocks className="size-6 text-sky-400" />Council Canvas</h1>
-      <select aria-label="当前会话" className="max-w-[28vw]" value={session?.id ?? ''} disabled={!connected}
+    <header className="app-header">
+      <h1 className="brand"><span aria-hidden="true" className="star">✻</span>Council Canvas</h1>
+      <select id="session-select" name="sessionId" aria-label="当前会话" value={session?.id ?? ''} disabled={!connected}
         title={session?.workspacePath} onChange={e => { if (flush()) c.selectSession(e.target.value) }}>
         {!session && <option value="">正在加载…</option>}
         {c.sessions.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
       </select>
-      <button className="border border-slate-700" disabled={!connected} onClick={() => dialog.current?.showModal()}>
+      <button className="outlined" disabled={!connected} onClick={() => dialog.current?.showModal()}>
         <Plus />新建会话
       </button>
-      <div className="ml-auto flex flex-wrap gap-3 text-xs">
+      <div className="providers">
         {agents.map(id => {
           const p = c.providers.find(item => item.id === id)
           const status = !p ? '探测中' : p.available ? '可用 · ' + p.version : p.commandPath ? '探测失败' : '未安装'
           return <div key={id} className="flex items-center gap-1.5" title={p?.error || status}>
-            <i className={'dot ' + (!p ? 'text-slate-500' : p.available ? 'text-emerald-400' : 'text-rose-400')} />
-            <span className={id}>{names[id]}</span><span className="font-mono text-slate-400">{p?.available ? p.version : status}</span>
+            <i className={'dot ' + (!p ? 'muted' : p.available ? id : 'error-text')} />
+            <span>{names[id]}</span><span className="secondary">{p?.available ? p.version || '可用' : status}</span>
           </div>
         })}
       </div>
     </header>
     {error}
-    {!connected && <div role="status" className="notice text-amber-300">{session ? '正在重新连接会话…' : '正在连接本地服务…'}</div>}
+    {!connected && <div role="status" className="notice">{session ? '正在重新连接会话…' : '正在连接本地服务…'}</div>}
     {session && <main className={'flex min-h-0 flex-1 ' + (dragging ? 'select-none' : '')}>
       <div className="left" style={{ width: width + '%' }}>
         <DiscussionPane key={session.id} council={{ ...c, session }} flush={flush} />
       </div>
-      <div className="divider" role="separator" aria-label="调整分屏宽度" aria-orientation="vertical"
+      <div className="divider" data-dragging={dragging} role="separator" aria-label="调整分屏宽度" aria-orientation="vertical"
         aria-valuemin={30} aria-valuemax={70} aria-valuenow={Math.round(width)} tabIndex={0}
         onKeyDown={e => {
           if (e.key === 'ArrowLeft') resize(width - 2)
@@ -64,15 +64,13 @@ export default function App() {
           const rect = e.currentTarget.parentElement!.getBoundingClientRect()
           resize((e.clientX - rect.left) * 100 / rect.width)
         }}
-        onLostPointerCapture={() => setDragging(false)} onDoubleClick={() => resize(46)}>
-        <GripVertical />
-      </div>
+        onLostPointerCapture={() => setDragging(false)} onDoubleClick={() => resize(46)} />
       {dragging && <div className="fixed inset-0 z-50 cursor-col-resize" />}
       <div className="min-w-0 flex-1">
         <CanvasPane key={session.id} council={{ ...c, session }} editor={editor} />
       </div>
     </main>}
-    <dialog ref={dialog} className="panel m-auto w-100 max-w-[94vw] p-5 text-slate-100 backdrop:bg-black/65"
+    <dialog ref={dialog} className="panel m-auto w-100 max-w-[94vw] p-5 backdrop:bg-black/65"
       aria-labelledby="new-title" onCancel={e => { if (creating) e.preventDefault() }}>
       <form className="space-y-4" onSubmit={async e => {
         e.preventDefault()
@@ -91,13 +89,13 @@ export default function App() {
           dialog.current?.close()
         }
       }}>
-        <h2 id="new-title">新建会话</h2>
+        <h2 id="new-title"><span aria-hidden="true" className="star">✻</span> 新建会话</h2>
         {error}
-        <label>会话标题<input name="title" placeholder="新建圆桌" autoFocus /></label>
-        <label>工作区路径<input name="path" placeholder="默认使用服务启动目录" /></label>
-        <label>讨论模式<select name="mode">{Object.entries(modes).map(([id, label]) =>
+        <label>会话标题<input id="new-session-title" name="title" placeholder="新建圆桌" autoFocus /></label>
+        <label>工作区路径<input id="new-session-path" name="path" placeholder="默认使用服务启动目录" /></label>
+        <label>讨论模式<select id="new-session-mode" name="mode">{Object.entries(modes).map(([id, label]) =>
           <option key={id} value={id}>{label}</option>)}</select></label>
-        <label>执笔席位<select name="scribe">{agents.map(id => <option key={id} value={id}>{names[id]}</option>)}</select></label>
+        <label>执笔席位<select id="new-session-scribe" name="scribe">{agents.map(id => <option key={id} value={id}>{names[id]}</option>)}</select></label>
         <div className="flex justify-end gap-2">
           <button type="button" disabled={creating} onClick={() => dialog.current?.close()}>取消</button>
           <button className="primary" disabled={creating || !connected}>{creating ? '正在创建…' : '创建会话'}</button>

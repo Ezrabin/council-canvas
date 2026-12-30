@@ -49,7 +49,7 @@ export function highlight(canvas: CanvasVersion) {
   const doc = parse(canvas.xml)
   const ids = new Set(canvas.changedCellIds)
   for (const cell of doc.querySelectorAll('mxCell')) {
-    if (ids.has(cell.id)) cell.setAttribute('style', (cell.getAttribute('style') ?? '') + ';strokeColor=#f59e0b;strokeWidth=4;')
+    if (ids.has(cell.id)) cell.setAttribute('style', (cell.getAttribute('style') ?? '') + ';strokeColor=#D97757;strokeWidth=4;')
   }
   return new XMLSerializer().serializeToString(doc)
 }
@@ -135,8 +135,8 @@ export default forwardRef<Editor, Props>(function DrawioEmbed({ canvas, readOnly
 
   return <>
     <iframe key={reload} ref={frame} title="Draw.io 架构图" src={url} tabIndex={readOnly ? -1 : 0}
-      className={'h-full w-full ' + (readOnly ? 'pointer-events-none' : '')} />
-    {warning && <button className="absolute left-3 top-3 bg-slate-800" onClick={() => {
+      className={'editor h-full w-full ' + (readOnly ? 'pointer-events-none' : '')} />
+    {warning && <button className="absolute left-3 top-3 outlined error-text" onClick={() => {
       if (!buffer.flush()) return
       buffer.reset()
       setReady(false)
